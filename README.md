@@ -131,12 +131,23 @@ GitHub Actions runs both suites on every push (`.github/workflows/ci.yml`).
 
 ## Deployment
 
-The root `Dockerfile` builds the React app and serves it from Django (gunicorn + WhiteNoise) as **one service**.
+### Vercel (hosted demo)
 
-* **Render:** New → Blueprint → pick this repo (`render.yaml`), or create a Docker web service.
-* **Any Docker host:** `docker build -t truck-routing . && docker run -p 8000:8000 -e DJANGO_ALLOWED_HOSTS=* truck-routing`
+`vercel.json` builds the React app as static files and runs Django as a Python serverless function (`api/index.py`), on the same domain.
 
-Environment variables are listed in `.env.example`, and all are optional.
+1. Import the GitHub repo at vercel.com → **Add New… → Project** (framework preset: *Other*; leave the build settings as they are, since `vercel.json` sets them).
+2. Optional environment variable: `DJANGO_SECRET_KEY`. Debug turns off automatically on Vercel, and `*.vercel.app` is already an allowed host.
+3. Deploy. Every push to `main` redeploys.
+
+### Docker (any container host)
+
+The root `Dockerfile` builds the React app and serves it from Django (gunicorn + WhiteNoise) as one service:
+
+```bash
+docker build -t truck-routing . && docker run -p 8000:8000 -e DJANGO_ALLOWED_HOSTS=* truck-routing
+```
+
+`render.yaml` deploys the same image on Render. Environment variables are listed in `.env.example`, and all are optional.
 
 ## API
 
@@ -165,4 +176,4 @@ The plan response also includes `departure_advisor` (scores for departures +0…
 * Departure must be within 10 days (the forecast horizon is 16 days). Points without forecast coverage are marked **Unknown** and reported separately, never counted as Low.
 * The public Open-Meteo and OSRM endpoints are rate limited and intended for non-commercial use. Production use would need paid or self-hosted endpoints, configurable via environment variables.
 * The cache is in-process (`LocMemCache`). With multiple instances, switch to Redis.
-* Render's free tier sleeps when idle, so the first request after a while can take ~50 s. An uptime pinger on `/api/health` keeps it warm.
+* On serverless hosting the in-process cache lives only as long as a warm function instance, so repeat plans are fastest within a few minutes of each other.
