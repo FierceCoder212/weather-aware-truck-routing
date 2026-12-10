@@ -1,7 +1,8 @@
 import { useEffect, useRef } from 'react'
-import type { HeatMetric, Thresholds } from '../api/types'
+import type { HeatMetric, Route, Thresholds } from '../api/types'
 import { formatDateTime } from '../lib/format'
 import { LEVEL_COLORS, LEVEL_LABELS, METRIC_INFO } from '../lib/risk'
+import { RiskTimeline } from './RiskTimeline'
 
 const MAX_HOUR = 48
 const STEP = 0.25
@@ -18,12 +19,13 @@ interface Props {
   heatVisible: boolean
   onHeatVisible: (visible: boolean) => void
   thresholds: Thresholds
-  arrivalHour: number
+  route: Route | null // selected route, drawn as a risk timeline under the slider
 }
 
 export function TimeControls(props: Props) {
   const { departure, hour, onHour, playing, onPlaying, metric, onMetric, heatVisible, onHeatVisible } = props
   const at = new Date(new Date(departure).getTime() + hour * 3600_000)
+  const arrivalHour = props.route ? props.route.elapsed_s / 3600 : null
   usePlayback(playing, hour, onHour, onPlaying)
 
   return (
@@ -40,6 +42,7 @@ export function TimeControls(props: Props) {
           {playing ? '❚❚' : '▶'}
         </button>
         <div className="slider-wrap">
+          {props.route && <RiskTimeline route={props.route} departure={departure} maxHour={MAX_HOUR} />}
           <input
             type="range"
             min={0}
@@ -58,8 +61,12 @@ export function TimeControls(props: Props) {
                 +{h}h
               </span>
             ))}
-            {props.arrivalHour <= MAX_HOUR && (
-              <i className="arrival-mark" style={{ left: `${(props.arrivalHour / MAX_HOUR) * 100}%` }} title="Arrival (selected route)" />
+            {arrivalHour !== null && arrivalHour <= MAX_HOUR && (
+              <i
+                className="arrival-mark"
+                style={{ left: `${(arrivalHour / MAX_HOUR) * 100}%` }}
+                title="Arrival (selected route)"
+              />
             )}
           </div>
         </div>

@@ -1,6 +1,7 @@
-import { memo } from 'react'
+import { memo, useState } from 'react'
 import type { Checkpoint, PlanResponse, Route } from '../api/types'
 import { formatDateTime, formatDuration, formatMiles } from '../lib/format'
+import { DepartureAdvisor } from './DepartureAdvisor'
 import { LEVEL_COLORS, LEVEL_KEYS, LEVEL_LABELS, UNKNOWN_COLOR, levelColor, levelLabel } from '../lib/risk'
 
 interface Props {
@@ -8,9 +9,18 @@ interface Props {
   selectedId: string | null
   onSelect: (id: string) => void
   onFocusCheckpoint: (cp: Checkpoint) => void
+  onApplyDeparture: (departureIso: string) => void
+  loading: boolean
 }
 
-export const Results = memo(function Results({ plan, selectedId, onSelect, onFocusCheckpoint }: Props) {
+export const Results = memo(function Results({
+  plan,
+  selectedId,
+  onSelect,
+  onFocusCheckpoint,
+  onApplyDeparture,
+  loading,
+}: Props) {
   const recommended = plan.routes.find((r) => r.id === plan.recommendation.route_id)!
   const selected = plan.routes.find((r) => r.id === selectedId) ?? recommended
   const byRank = [...plan.routes].sort((a, b) => a.rank - b.rank)
@@ -28,6 +38,8 @@ export const Results = memo(function Results({ plan, selectedId, onSelect, onFoc
           ))}
         </ul>
       </div>
+
+      <DepartureAdvisor advisor={plan.departure_advisor} onApply={onApplyDeparture} disabled={loading} />
 
       <div className="route-cards">
         {byRank.map((route) => (
@@ -60,7 +72,11 @@ function RouteCard({
   const miles = route.score.miles_by_level
   const restS = route.elapsed_s - route.driving_s
   return (
-    <button className={`route-card${selected ? ' selected' : ''}`} onClick={() => onSelect(route.id)} aria-pressed={selected}>
+    <button
+      className={`route-card${selected ? ' selected' : ''}`}
+      onClick={() => onSelect(route.id)}
+      aria-pressed={selected}
+    >
       <div className="route-card-head">
         <span className="route-letter">{route.id.toUpperCase()}</span>
         <strong>{route.name}</strong>
@@ -74,7 +90,11 @@ function RouteCard({
       </div>
       <div className="stats">
         <Stat label="Distance" value={formatMiles(route.distance_mi)} />
-        <Stat label="Trip time" value={formatDuration(route.elapsed_s)} hint={restS > 0 ? `incl. ${formatDuration(restS)} HOS stops` : undefined} />
+        <Stat
+          label="Trip time"
+          value={formatDuration(route.elapsed_s)}
+          hint={restS > 0 ? `incl. ${formatDuration(restS)} HOS stops` : undefined}
+        />
         <Stat label="Arrive" value={formatDateTime(route.arrival)} />
       </div>
       <RiskBar miles={miles} total={route.distance_mi} />
@@ -114,7 +134,11 @@ function RiskBar({ miles, total }: { miles: Route['score']['miles_by_level']; to
     { key: 'unknown', label: 'Unknown', color: UNKNOWN_COLOR, value: miles.unknown },
   ].filter((p) => p.value > 0)
   return (
-    <div className="risk-bar" role="img" aria-label={parts.map((p) => `${p.label} ${Math.round(p.value)} miles`).join(', ')}>
+    <div
+      className="risk-bar"
+      role="img"
+      aria-label={parts.map((p) => `${p.label} ${Math.round(p.value)} miles`).join(', ')}
+    >
       {parts.map((p) => (
         <span
           key={p.key}
@@ -127,11 +151,20 @@ function RiskBar({ miles, total }: { miles: Route['score']['miles_by_level']; to
 }
 
 function CheckpointList({ route, onFocus }: { route: Route; onFocus: (cp: Checkpoint) => void }) {
+  const [riskyOnly, setRiskyOnly] = useState(false)
+  const risky = route.checkpoints.filter((cp) => cp.level === null || cp.level >= 1)
+  const rows = riskyOnly ? risky : route.checkpoints
   return (
     <div className="checkpoints">
-      <h3>
-        {route.name} checkpoints <span className="muted">({route.checkpoints.length})</span>
-      </h3>
+      <div className="checkpoints-head">
+        <h3>
+          {route.name} checkpoints <span className="muted">({route.checkpoints.length})</span>
+        </h3>
+        <label className="toggle small">
+          <input type="checkbox" checked={riskyOnly} onChange={(e) => setRiskyOnly(e.target.checked)} />
+          <span>Moderate+ only ({risky.length})</span>
+        </label>
+      </div>
       <div className="cp-table" role="table">
         <div className="cp-row cp-header" role="row">
           <span>Mile</span>
@@ -141,8 +174,15 @@ function CheckpointList({ route, onFocus }: { route: Route; onFocus: (cp: Checkp
           <span>Rain</span>
           <span>Snow</span>
         </div>
-        {route.checkpoints.map((cp) => (
-          <button key={cp.index} className="cp-row" role="row" onClick={() => onFocus(cp)} title={cp.reasons.join('\n')}>
+        {rows.length === 0 && <div className="cp-empty">No checkpoints above Low on this route.</div>}
+        {rows.map((cp) => (
+          <button
+            key={cp.index}
+            className={`cp-row${cp.level !== null && cp.level >= 2 ? ' hot' : ''}`}
+            role="row"
+            onClick={() => onFocus(cp)}
+            title={cp.reasons.join('\n')}
+          >
             <span>{Math.round(cp.mile)}</span>
             <span>{formatDateTime(cp.eta)}</span>
             <span>

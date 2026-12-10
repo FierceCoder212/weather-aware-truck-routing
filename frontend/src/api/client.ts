@@ -1,4 +1,4 @@
-import type { Place, PlanRequest, PlanResponse } from './types'
+import type { HotspotTrip, Place, PlanRequest, PlanResponse } from './types'
 
 const API_BASE = import.meta.env.VITE_API_BASE ?? ''
 
@@ -18,17 +18,21 @@ function errorMessage(body: unknown): string | null {
   if ('detail' in body && typeof body.detail === 'string') return body.detail
   const messages = Object.entries(body as Record<string, unknown>).flatMap(([field, value]) => {
     const list = Array.isArray(value) ? value : [value]
-    return list.map((m) => (field === 'non_field_errors' ? String(m) : `${field}: ${typeof m === 'string' ? m : JSON.stringify(m)}`))
+    return list.map((m) =>
+      field === 'non_field_errors' ? String(m) : `${field}: ${typeof m === 'string' ? m : JSON.stringify(m)}`,
+    )
   })
   return messages.length ? messages.join(' ') : null
 }
 
 export function geocode(query: string, signal?: AbortSignal): Promise<Place[]> {
-  return request<{ results: Place[] }>(`/api/geocode?q=${encodeURIComponent(query)}`, { signal }).then(
-    (r) => r.results,
-  )
+  return request<{ results: Place[] }>(`/api/geocode?q=${encodeURIComponent(query)}`, { signal }).then((r) => r.results)
 }
 
 export function planTrip(body: PlanRequest, signal?: AbortSignal): Promise<PlanResponse> {
   return request<PlanResponse>('/api/plan', { method: 'POST', body: JSON.stringify(body), signal })
+}
+
+export function findHotspotTrip(): Promise<HotspotTrip> {
+  return request<HotspotTrip>('/api/hotspot')
 }

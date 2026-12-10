@@ -3,7 +3,7 @@ from rest_framework.decorators import api_view
 from rest_framework.response import Response
 
 from .serializers import GeocodeQuerySerializer, PlanRequestSerializer
-from .services import geocoding
+from .services import geocoding, hotspots
 from .services.http import ExternalServiceError
 from .services.planner import TripRequest, plan_trip
 
@@ -42,3 +42,14 @@ def plan(request):
         return Response(plan_trip(trip))
     except ExternalServiceError as exc:
         return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+
+
+@api_view(["GET"])
+def hotspot(request):
+    """A real trip through the worst forecast weather in the next ~36 h (demo preset)."""
+    try:
+        return Response(hotspots.find_hotspot_trip())
+    except ExternalServiceError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_502_BAD_GATEWAY)
+    except LookupError as exc:
+        return Response({"detail": str(exc)}, status=status.HTTP_404_NOT_FOUND)

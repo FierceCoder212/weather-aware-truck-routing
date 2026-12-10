@@ -5,7 +5,7 @@ import time
 from dataclasses import dataclass
 from datetime import datetime, timedelta
 
-from . import heatmap, routing
+from . import departure, heatmap, routing
 from .checkpoints import Checkpoint, assess_checkpoints, place_checkpoints
 from .geo import METERS_PER_MILE, LatLon, simplify_indices
 from .recommendation import RouteScore, recommend, score_route
@@ -116,6 +116,26 @@ def _route_payload(
     }
 
 
+def _advisor_payload(options: list[departure.DepartureOption], routes: list[dict], timelines: list[Timeline]) -> dict:
+    def option(o: departure.DepartureOption) -> dict:
+        return {
+            "offset_h": o.offset_h,
+            "departure": o.departure.isoformat(),
+            "route_id": routes[o.route_index]["id"],
+            "arrival": (o.departure + timedelta(seconds=timelines[o.route_index].elapsed_s)).isoformat(),
+            "miles_by_level": {k: round(v, 1) for k, v in o.score.miles_by_level.items()},
+            "avg_risk": round(o.score.avg_risk, 3),
+            "max_level": int(o.score.max_level) if o.score.max_level is not None else None,
+        }
+
+    suggestion = departure.suggest(options)
+    return {
+        "step_hours": departure.STEP_HOURS,
+        "options": [option(o) for o in options],
+        "suggestion": option(suggestion) if suggestion else None,
+    }
+
+
 def plan_trip(req: TripRequest) -> dict:
     started = time.perf_counter()
     raw_routes = routing.fetch_routes(req.origin, req.destination)
@@ -125,7 +145,9 @@ def plan_trip(req: TripRequest) -> dict:
     grid = heatmap.build_grid([[t.coords[i] for i in simplify_indices(t.coords, 0.01)] for t in timelines])
 
     # One batched forecast fetch covers every checkpoint and every heatmap cell.
-    horizon = max(max(t.elapsed_s for t in timelines), heatmap.FORECAST_HOURS * 3600)
+    # The window also covers the departure advisor's later start times.
+    longest = max(t.elapsed_s for t in timelines)
+    horizon = max(longest + departure.SWEEP_HOURS * 3600, heatmap.FORECAST_HOURS * 3600)
     points = [cp.point for cps in checkpoints for cp in cps] + [p for _, p in grid.cells]
     forecasts = fetch_forecasts(points, req.departure, req.departure + timedelta(seconds=horizon))
 
@@ -133,6 +155,7 @@ def plan_trip(req: TripRequest) -> dict:
         assess_checkpoints(cps, forecasts, req.departure, req.load_lb)
     scores = [score_route(cps, t.elapsed_s) for cps, t in zip(checkpoints, timelines)]
     best, order, reasons = recommend(scores, names)
+    options = departure.sweep(checkpoints, [t.elapsed_s for t in timelines], forecasts, req.departure, req.load_lb)
 
     routes = [
         _route_payload(names[i], raw_routes[i], timelines[i], checkpoints[i], scores[i], req)
@@ -156,5 +179,6 @@ def plan_trip(req: TripRequest) -> dict:
         "thresholds": thresholds_payload(),
         "routes": routes,
         "recommendation": {"route_id": routes[best]["id"], "reasons": reasons},
+        "departure_advisor": _advisor_payload(options, routes, timelines),
         "heatmap": heatmap.heatmap_payload(grid, forecasts, req.departure, req.load_lb),
     }

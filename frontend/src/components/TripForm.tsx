@@ -29,17 +29,23 @@ const PRESETS: { name: string; origin: Place; destination: Place }[] = [
 const INTERVALS = [10, 25, 50] as const
 
 interface Props {
+  /** Values to start from (shared link, applied suggestion, hotspot). Remount to reapply. */
+  initial: PlanRequest | null
   loading: boolean
+  hotspotLoading: boolean
   onSubmit: (request: PlanRequest) => void
+  onHotspot: (current: Pick<PlanRequest, 'load_lb' | 'interval_mi' | 'hos'>) => void
 }
 
-export function TripForm({ loading, onSubmit }: Props) {
-  const [origin, setOrigin] = useState<Place | null>(PRESETS[0].origin)
-  const [destination, setDestination] = useState<Place | null>(PRESETS[0].destination)
-  const [departure, setDeparture] = useState(() => toLocalInputValue(nextQuarterHour()))
-  const [loadLb, setLoadLb] = useState(42000)
-  const [intervalMi, setIntervalMi] = useState<(typeof INTERVALS)[number]>(25)
-  const [hos, setHos] = useState(true)
+export function TripForm({ initial, loading, hotspotLoading, onSubmit, onHotspot }: Props) {
+  const [origin, setOrigin] = useState<Place | null>(initial?.origin ?? PRESETS[0].origin)
+  const [destination, setDestination] = useState<Place | null>(initial?.destination ?? PRESETS[0].destination)
+  const [departure, setDeparture] = useState(() =>
+    toLocalInputValue(initial ? new Date(initial.departure) : nextQuarterHour()),
+  )
+  const [loadLb, setLoadLb] = useState(initial?.load_lb ?? 42000)
+  const [intervalMi, setIntervalMi] = useState<(typeof INTERVALS)[number]>(initial?.interval_mi ?? 25)
+  const [hos, setHos] = useState(initial?.hos ?? true)
 
   const [now] = useState(() => new Date())
   const maxDeparture = new Date(now.getTime() + 10 * 24 * 3600 * 1000)
@@ -74,6 +80,15 @@ export function TripForm({ loading, onSubmit }: Props) {
             {p.name}
           </button>
         ))}
+        <button
+          type="button"
+          className="chip storm"
+          disabled={hotspotLoading || loading}
+          title="Finds a real trip through the worst forecast weather among major US freight hubs"
+          onClick={() => onHotspot({ load_lb: loadLb, interval_mi: intervalMi, hos })}
+        >
+          {hotspotLoading ? 'Searching forecasts…' : '⚡ Worst weather now'}
+        </button>
       </div>
 
       <div className="od-fields">
@@ -90,7 +105,12 @@ export function TripForm({ loading, onSubmit }: Props) {
         >
           ⇅
         </button>
-        <PlaceInput label="Destination" value={destination} onChange={setDestination} placeholder="City, address or lat, lon" />
+        <PlaceInput
+          label="Destination"
+          value={destination}
+          onChange={setDestination}
+          placeholder="City, address or lat, lon"
+        />
       </div>
 
       <div className="row">

@@ -1,5 +1,7 @@
 # Weather-Aware Truck Routing
 
+[![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
+
 A React + Django web app that helps a truck driver choose the safest route, weighing **forecast weather at the truck's ETA**, **load weight** and **travel time**.
 
 > **Live demo:** _add hosted URL here_ · **Walkthrough:** _add Loom link here_
@@ -12,6 +14,18 @@ A React + Django web app that helps a truck driver choose the safest route, weig
 2. The backend generates **3 route options** (OSRM), builds a **truck timeline** for each one, places checkpoints along it, and fetches the **hourly forecast at the moment the truck reaches each checkpoint** (Open-Meteo).
 3. Each checkpoint is classified with the provided **risk table + load rules**, routes are scored and the **best route is recommended**, with an explanation of why.
 4. The map shows every route coloured by risk, every checkpoint (click for ETA, weather and the rule that fired), HOS stops, a **corridor weather heatmap with a 0–48 h slider** (play button, hover readout, Risk / Wind / Rain / Snow), and a truck marker showing where the selected route's truck is at the slider time.
+
+### Beyond the brief (and why)
+
+Each addition extends a stated requirement rather than adding unrelated features:
+
+| Addition | Why |
+|---|---|
+| **Departure window** | "Recommend the best route, balancing weather risk and travel time": when *every* route is risky now, waiting can be the safest option. The plan is re-scored for departures +0…+24 h (every 2 h) using forecasts already fetched, so it costs **no extra API calls**. A later start is only suggested if it cuts No Travel, Severe or High miles, and can be applied with one click. |
+| **Risk timeline under the slider** | Ties the 0–48 h slider to the selected route: what the truck drives through at each hour, with HOS stops as hatched gaps and an arrival marker. |
+| **⚡ Worst weather now** | Calm days make the risk rules hard to evaluate. This preset scans live forecasts for ~60 US freight hubs, finds the worst conditions in the next 36 h and builds a trip through them. Real data only; nothing is simulated. |
+| **Shareable links** | Every plan is encoded in the URL (`?o=…&d=…&t=…`), so a reviewer can open exactly the same trip. |
+| **Truck-realistic ETAs** | 65 mph speed cap and HOS breaks, because the weather is sampled at *the truck's* ETA, not a car's. |
 
 ## Architecture
 
@@ -26,6 +40,8 @@ backend/   Django 5 + DRF, stateless (no models)
     risk.py           risk table + load rules (single source of truth, also sent to UI)
     recommendation.py scoring, lexicographic ranking, human-readable reasons
     heatmap.py        corridor grid in Web Mercator + 49 hourly frames
+    departure.py      departure-window advisor (re-scores later start times)
+    hotspots.py       "worst weather now" demo trip from live forecasts
     planner.py        orchestration and response shaping
 ```
 
@@ -107,9 +123,11 @@ Alternatively, run `npm run build` in `frontend/`. Django then serves the built 
 ### Tests
 
 ```bash
-cd backend && python manage.py test planner     # 38 tests: rules, HOS, sampling, ranking, grid, API
-cd frontend && npx oxlint src && npm run build  # lint + type-check
+cd backend && python manage.py test planner   # 43 tests: rules, HOS, sampling, ranking, advisor, grid, API
+cd frontend && npm run lint && npm run format:check && npm test && npm run build   # lint, format, 9 unit tests, type-check
 ```
+
+GitHub Actions runs both suites on every push (`.github/workflows/ci.yml`).
 
 ## Deployment
 
@@ -137,7 +155,9 @@ Environment variables are listed in `.env.example`, and all are optional.
 
 Returns `routes[]` (geometry as `[lat, lon, mile, elapsed_s]` with HOS stops inserted, checkpoints, stops, score, rank), `recommendation`, `heatmap` and `thresholds`. Validation errors return 400; upstream failures return 502 with a readable `detail`.
 
-`GET /api/geocode?q=omaha` returns place suggestions. `GET /api/health` returns the service status.
+`GET /api/geocode?q=omaha` returns place suggestions. `GET /api/hotspot` returns a live "worst weather" demo trip. `GET /api/health` returns the service status.
+
+The plan response also includes `departure_advisor` (scores for departures +0…+24 h and an optional `suggestion`).
 
 ## Assumptions and limitations
 
@@ -145,3 +165,4 @@ Returns `routes[]` (geometry as `[lat, lon, mile, elapsed_s]` with HOS stops ins
 * Departure must be within 10 days (the forecast horizon is 16 days). Points without forecast coverage are marked **Unknown** and reported separately, never counted as Low.
 * The public Open-Meteo and OSRM endpoints are rate limited and intended for non-commercial use. Production use would need paid or self-hosted endpoints, configurable via environment variables.
 * The cache is in-process (`LocMemCache`). With multiple instances, switch to Redis.
+* Render's free tier sleeps when idle, so the first request after a while can take ~50 s. An uptime pinger on `/api/health` keeps it warm.

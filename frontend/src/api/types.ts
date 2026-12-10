@@ -85,6 +85,36 @@ export interface Heatmap {
   values: Record<HeatMetric, (number | null)[][]> // [hour][cell]
 }
 
+export interface DepartureOption {
+  offset_h: number
+  departure: string
+  route_id: string
+  arrival: string
+  miles_by_level: Record<LevelKey | 'unknown', number>
+  avg_risk: number
+  max_level: RiskLevel | null
+}
+
+export interface DepartureAdvisor {
+  step_hours: number
+  options: DepartureOption[] // offset 0 = the requested departure
+  suggestion: DepartureOption | null // later departure with less exposure, if any
+}
+
+export interface HotspotTrip {
+  origin: Place
+  destination: Place
+  departure: string
+  hotspot: {
+    label: string
+    time: string
+    level: RiskLevel
+    wind_mph: number
+    rain_in: number
+    snow_in: number
+  }
+}
+
 export interface PlanResponse {
   request: {
     origin: Place
@@ -97,6 +127,7 @@ export interface PlanResponse {
   thresholds: Thresholds
   routes: Route[]
   recommendation: { route_id: string; reasons: string[] }
+  departure_advisor: DepartureAdvisor
   heatmap: Heatmap
 }
 

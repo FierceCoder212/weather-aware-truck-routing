@@ -6,6 +6,7 @@ import { formatDateTime, formatDuration, formatMiles } from '../lib/format'
 import { riskSegments, routeLatLngs, truckAt } from '../lib/geometry'
 import { levelColor, levelLabel } from '../lib/risk'
 import { HeatmapLayer } from './HeatmapLayer'
+import { TRUCK_SVG } from './icons'
 
 const US_CENTER: L.LatLngTuple = [39.5, -98.35]
 const canvasRenderer = L.canvas({ padding: 0.5 })
@@ -28,43 +29,69 @@ export function MapView({ plan, selectedId, onSelect, hour, heatVisible, heatMet
   const ordered = [...routes].sort((a, b) => Number(a.id === selectedId) - Number(b.id === selectedId))
 
   return (
-    <MapContainer center={US_CENTER} zoom={4} maxZoom={16} className="map" preferCanvas zoomControl={false}>
-      <TileLayer
-        url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
-        attribution='Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors · Routing: OSRM · Weather: <a href="https://open-meteo.com/">Open-Meteo</a>'
-        maxZoom={16}
-      />
-      <Pane name="labels" style={{ zIndex: 380, pointerEvents: 'none' }}>
+    <>
+      <MapContainer center={US_CENTER} zoom={4} maxZoom={16} className="map" preferCanvas zoomControl={false}>
         <TileLayer
-          url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+          url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Base/MapServer/tile/{z}/{y}/{x}"
+          attribution='Tiles &copy; Esri, HERE, Garmin, &copy; OpenStreetMap contributors · Routing: OSRM · Weather: <a href="https://open-meteo.com/">Open-Meteo</a>'
           maxZoom={16}
         />
-      </Pane>
-      <Pane name="heatmap" style={{ zIndex: 350 }} />
-      <ZoomControl />
-      {plan && <FitBounds plan={plan} />}
-      {plan && heatVisible && (
-        <HeatmapLayer
-          heatmap={plan.heatmap}
-          thresholds={plan.thresholds}
-          metric={heatMetric}
-          hour={hour}
-          opacity={heatOpacity}
-        />
-      )}
-      {ordered.map((route) => (
-        <RouteLayer
-          key={route.id}
-          route={route}
-          selected={route.id === selectedId}
-          recommended={route.id === plan?.recommendation.route_id}
-          onSelect={onSelect}
-        />
-      ))}
-      {plan && <Endpoints plan={plan} />}
-      {selected && <TruckMarker route={selected} hour={hour} />}
-      <FocusCheckpoint checkpoint={focus} />
-    </MapContainer>
+        <Pane name="labels" style={{ zIndex: 380, pointerEvents: 'none' }}>
+          <TileLayer
+            url="https://server.arcgisonline.com/ArcGIS/rest/services/Canvas/World_Light_Gray_Reference/MapServer/tile/{z}/{y}/{x}"
+            maxZoom={16}
+          />
+        </Pane>
+        <Pane name="heatmap" style={{ zIndex: 350 }} />
+        <ZoomControl />
+        {plan && <FitBounds plan={plan} />}
+        {plan && heatVisible && (
+          <HeatmapLayer
+            heatmap={plan.heatmap}
+            thresholds={plan.thresholds}
+            metric={heatMetric}
+            hour={hour}
+            opacity={heatOpacity}
+          />
+        )}
+        {ordered.map((route) => (
+          <RouteLayer
+            key={route.id}
+            route={route}
+            selected={route.id === selectedId}
+            recommended={route.id === plan?.recommendation.route_id}
+            onSelect={onSelect}
+          />
+        ))}
+        {plan && <Endpoints plan={plan} />}
+        {selected && <TruckMarker route={selected} hour={hour} />}
+        <FocusCheckpoint checkpoint={focus} />
+      </MapContainer>
+      {plan && <MapKey />}
+    </>
+  )
+}
+
+/** Explains the map's symbols; route and checkpoint colours share the risk legend. */
+function MapKey() {
+  return (
+    <div className="map-key" aria-label="Map key">
+      <div>
+        <i className="key-line" /> Route, coloured by checkpoint risk
+      </div>
+      <div>
+        <i className="key-dot" /> Checkpoint (click for weather)
+      </div>
+      <div>
+        <i className="key-stop" /> HOS break / rest
+      </div>
+      <div>
+        <i className="key-end origin" /> Origin <i className="key-end destination" /> Destination
+      </div>
+      <div>
+        <span className="key-truck" dangerouslySetInnerHTML={{ __html: TRUCK_SVG }} /> Truck at slider time
+      </div>
+    </div>
   )
 }
 
@@ -124,7 +151,11 @@ const RouteLayer = memo(function RouteLayer({
       <Polyline
         positions={line}
         renderer={canvasRenderer}
-        pathOptions={{ color: selected ? '#0f172a' : '#ffffff', weight: selected ? 10 : 7, opacity: selected ? 0.9 : 0.85 }}
+        pathOptions={{
+          color: selected ? '#0f172a' : '#ffffff',
+          weight: selected ? 10 : 7,
+          opacity: selected ? 0.9 : 0.85,
+        }}
         eventHandlers={select}
       />
       {segments.map((seg, i) => (
@@ -268,7 +299,12 @@ function Endpoints({ plan }: { plan: PlanResponse }) {
         <Marker
           key={cls}
           position={[place.lat, place.lon]}
-          icon={L.divIcon({ className: '', html: `<div class="endpoint ${cls}"></div>`, iconSize: [18, 18], iconAnchor: [9, 9] })}
+          icon={L.divIcon({
+            className: '',
+            html: `<div class="endpoint ${cls}"></div>`,
+            iconSize: [18, 18],
+            iconAnchor: [9, 9],
+          })}
           zIndexOffset={2000}
         >
           <Tooltip direction="top" offset={[0, -10]}>
@@ -280,7 +316,12 @@ function Endpoints({ plan }: { plan: PlanResponse }) {
   )
 }
 
-const truckIcon = L.divIcon({ className: '', html: '<div class="truck-marker">🚚</div>', iconSize: [30, 30], iconAnchor: [15, 15] })
+const truckIcon = L.divIcon({
+  className: '',
+  html: `<div class="truck-marker">${TRUCK_SVG}</div>`,
+  iconSize: [30, 30],
+  iconAnchor: [15, 15],
+})
 
 function TruckMarker({ route, hour }: { route: Route; hour: number }) {
   const pos = truckAt(route.geometry, hour * 3600)
