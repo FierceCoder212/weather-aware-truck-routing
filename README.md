@@ -47,7 +47,7 @@ backend/   Django 5 + DRF, stateless (no models)
 
 One `POST /api/plan` returns routes, checkpoints, scores, the recommendation and the heatmap. **All slider and heatmap interaction happens on the client, with no extra network requests**, which keeps it smooth.
 
-Third-party services are all free and need no keys: **OSRM** (routing), **Open-Meteo** (hourly forecast), **Photon/OSM** (geocoding), **Esri Light Gray** (basemap).
+Third-party services are all free and need no keys: **OSRM** (routing), **Open-Meteo** (hourly forecast), **Photon/OSM** (geocoding, with Open-Meteo geocoding as automatic fallback), **Esri Light Gray** (basemap).
 
 ## Logic in detail
 
