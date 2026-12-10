@@ -4,7 +4,7 @@
 
 A React + Django web app that helps a truck driver choose the safest route, weighing **forecast weather at the truck's ETA**, **load weight** and **travel time**.
 
-> **Live demo:** _add hosted URL here_ · **Walkthrough:** _add Loom link here_
+> **Live demo:** https://weather-aware-truck-routing-flame-xi.vercel.app · **Walkthrough:** _add Loom link here_
 
 ![Map with three routes, risk-coloured checkpoints and the corridor heatmap](docs/screenshot.png)
 
